@@ -1,0 +1,218 @@
+{
+  "summary": {
+    "title": "Checkout 502s from DB connection pool exhaustion",
+    "severity": "SEV-1",
+    "durationMinutes": 47,
+    "impact": "4,120 sessions saw checkout errors; 1,900+ checkout attempts failed and ~640 customers abandoned entirely; est. $40–60k GMV delayed. 3 customers were charged but received a 502 and were auto-refunded within 1h. No data loss.",
+    "services": ["checkout-api", "edge-gateway", "payments-svc", "web-checkout"],
+    "detectionTime": "2026-11-18T14:02:18Z",
+    "resolutionTime": "2026-11-18T14:49:00Z"
+  },
+  "timeline": [
+    {
+      "id": "e1",
+      "time": "2026-11-18T14:02:18Z",
+      "phase": "Detection",
+      "title": "First alerts fire",
+      "description": "Datadog fires `checkout-p99-latency` at 4.8s and `edge-502-rate` at 6.4%, two minutes after config deploy `cfg-2026.11.18.1` completed [m17][m19][m10].",
+      "messageIds": ["m17", "m19", "m10"]
+    },
+    {
+      "id": "e2",
+      "time": "2026-11-18T14:04:30Z",
+      "phase": "Detection",
+      "title": "P1 page triggered",
+      "description": "PagerDuty triggers P1 `High 502 rate on checkout`; Priya acks and opens the incident channel [m23][m24].",
+      "messageIds": ["m23", "m24"]
+    },
+    {
+      "id": "e3",
+      "time": "2026-11-18T14:06:48Z",
+      "phase": "Detection",
+      "title": "Pool starvation confirmed",
+      "description": "Connection pool wait time 9.8s avg with active connections pinned at 5/5; logs full of `TimeoutError: could not obtain connection from pool` [m26][m29].",
+      "messageIds": ["m26", "m29"]
+    },
+    {
+      "id": "e4",
+      "time": "2026-11-18T14:08:55Z",
+      "phase": "Escalation",
+      "title": "Root cause hypothesis: dropped zero",
+      "description": "PR #4821 diff shows `pool_size: 5` while the commit message says 50 — a zero was dropped during review [m33][m34].",
+      "messageIds": ["m33", "m34"]
+    },
+    {
+      "id": "e5",
+      "time": "2026-11-18T14:10:12Z",
+      "phase": "Escalation",
+      "title": "SEV-1 declared",
+      "description": "Aisha declares SEV-1, queues a status page draft and an exec update in 15 minutes; Tom begins friendlier checkout error UX [m37][m38].",
+      "messageIds": ["m37", "m38"]
+    },
+    {
+      "id": "e6",
+      "time": "2026-11-18T14:12:47Z",
+      "phase": "Escalation",
+      "title": "Wait queue peaks at 460",
+      "description": "`db-connection-wait` alert fires at 10.4s avg wait, max queue 460; Jordan confirms the database itself is healthy at 23% CPU — starvation is app-side [m42][m43][m44].",
+      "messageIds": ["m42", "m43", "m44"]
+    },
+    {
+      "id": "e7",
+      "time": "2026-11-18T14:14:35Z",
+      "phase": "Escalation",
+      "title": "Impact quantified",
+      "description": "Support reports ~1,900 failed checkout attempts in 8 minutes with an estimated $40–60k GMV at risk; payment failure rate reaches 34% [m45][m47].",
+      "messageIds": ["m45", "m47"]
+    },
+    {
+      "id": "e8",
+      "time": "2026-11-18T14:15:41Z",
+      "phase": "Mitigation",
+      "title": "Revert PR #4824 merged",
+      "description": "Revert of PR #4821 restoring `pool_size: 40` is opened, approved, and merged within three minutes [m48][m49][m50].",
+      "messageIds": ["m48", "m49", "m50"]
+    },
+    {
+      "id": "e9",
+      "time": "2026-11-18T14:17:24Z",
+      "phase": "Mitigation",
+      "title": "Client retries disabled",
+      "description": "Emergency build `web-checkout@3.18.2` turns off client-side checkout retries; the wait queue immediately drops from 460 to 290 [m52][m54][m55].",
+      "messageIds": ["m52", "m54", "m55"]
+    },
+    {
+      "id": "e10",
+      "time": "2026-11-18T14:18:55Z",
+      "phase": "Mitigation",
+      "title": "Rollback deploy complete",
+      "description": "Rollback to `cfg-2026.11.17.4` completes across 24/24 pods; connections climb from 5 to 12 and the wait queue drains [m57][m58].",
+      "messageIds": ["m57", "m58"]
+    },
+    {
+      "id": "e11",
+      "time": "2026-11-18T14:21:04Z",
+      "phase": "Mitigation",
+      "title": "Straggler pods recycled",
+      "description": "Six pods still on the bad config are force-recycled; pool returns to 40/40 active with wait queue at 12 [m61][m62][m63].",
+      "messageIds": ["m61", "m62", "m63"]
+    },
+    {
+      "id": "e12",
+      "time": "2026-11-18T14:29:44Z",
+      "phase": "Resolution",
+      "title": "Error alerts resolve",
+      "description": "502 rate falls to 0.4% and p99 to 1.0s; both Datadog alerts resolve while the team holds the incident open for a clean window [m75][m80][m81][m82].",
+      "messageIds": ["m75", "m80", "m81", "m82"]
+    },
+    {
+      "id": "e13",
+      "time": "2026-11-18T14:46:52Z",
+      "phase": "Resolution",
+      "title": "Baseline window confirmed",
+      "description": "Fifteen-minute window holds at 502 rate 0.2%, p99 0.91s, success 99.98% — baseline confirmed [m113].",
+      "messageIds": ["m113"]
+    },
+    {
+      "id": "e14",
+      "time": "2026-11-18T14:51:20Z",
+      "phase": "Resolution",
+      "title": "Incident resolved after 47 minutes",
+      "description": "Priya resolves the incident at 47 minutes total (14:02 → 14:49); PagerDuty closes the P1 and Aisha schedules the blameless retro [m121][m122][m123].",
+      "messageIds": ["m121", "m122", "m123"]
+    }
+  ],
+  "rootCause": {
+    "statement": "PR #4821 set checkout-api's `pool_size` to 5 instead of 50 — a zero was dropped during review — which exhausted the app-side connection pool under normal peak load, queued every checkout request behind five connections, and produced upstream 502s for 47 minutes [m34][m31][m26][m148].",
+    "confidence": "High",
+    "factors": [
+      {
+        "title": "Config review missed the dropped zero",
+        "description": "The 2-line diff was approved overnight; the reviewer only checked the idle-timeout block and CI validates syntax, not semantics [m7][m72][m130].",
+        "confidence": "High",
+        "messageIds": ["m7", "m72", "m130"]
+      },
+      {
+        "title": "No staging load test at realistic QPS",
+        "description": "Staging's connection pool is 10× smaller than production, so this config would never have failed there before reaching prod [m84].",
+        "confidence": "Medium",
+        "messageIds": ["m84"]
+      },
+      {
+        "title": "No leading-indicator alert on pool wait",
+        "description": "The first signal was user-facing 502s; the existing `db-connection-wait` monitor fired after the 502 alert rather than before it [m107][m108][m111].",
+        "confidence": "High",
+        "messageIds": ["m107", "m108", "m111"]
+      },
+      {
+        "title": "Client retries amplified load",
+        "description": "`maxRetries: 3` with 500ms backoff multiplied pressure on an already-exhausted pool during the worst minutes [m139][m151][m52].",
+        "confidence": "High",
+        "messageIds": ["m139", "m151", "m52"]
+      }
+    ],
+    "unknowns": [
+      "Why the PR description said 50 while the diff said 5 — the description was typed from memory and no mechanism forces description-diff consistency [m152][m153][m154].",
+      "Whether other config PRs share the same dropped-zero pattern — a 90-day diff audit is pending [m155][m156]."
+    ]
+  },
+  "actionItems": [
+    {
+      "id": "a1",
+      "title": "Add schema validation bounds for pool_size config [m83][m116]",
+      "owner": "Marcus Lee",
+      "priority": "P0",
+      "dueDate": "2026-11-25",
+      "messageIds": ["m83", "m116"]
+    },
+    {
+      "id": "a2",
+      "title": "Page on pool wait > 2s as a leading indicator [m85][m107][m108]",
+      "owner": "Priya Shah",
+      "priority": "P1",
+      "dueDate": "2026-12-02",
+      "messageIds": ["m85", "m107", "m108"]
+    },
+    {
+      "id": "a3",
+      "title": "Load-test staging at peak QPS before prod config changes [m84]",
+      "owner": "Jordan Kim",
+      "priority": "P1",
+      "dueDate": "2026-12-02",
+      "messageIds": ["m84"]
+    },
+    {
+      "id": "a4",
+      "title": "Make retry-off permanent with exponential backoff + jitter [m88][m126]",
+      "owner": "Tom Okafor",
+      "priority": "P1",
+      "dueDate": "2026-12-02",
+      "messageIds": ["m88", "m126"]
+    },
+    {
+      "id": "a5",
+      "title": "Add a canary gate for config deploys [m87]",
+      "owner": "Elena Rodriguez",
+      "priority": "P2",
+      "dueDate": "2026-11-30",
+      "messageIds": ["m87"]
+    },
+    {
+      "id": "a6",
+      "title": "Add semantic lint flagging >2× numeric config changes [m131][m132]",
+      "owner": "Sam Chen",
+      "priority": "P2",
+      "dueDate": "2026-11-30",
+      "messageIds": ["m131", "m132"]
+    },
+    {
+      "id": "a7",
+      "title": "Audit 90 days of config merges for dropped-zero diffs [m155][m156]",
+      "owner": "Jordan Kim",
+      "priority": "P1",
+      "dueDate": "2026-12-02",
+      "messageIds": ["m155", "m156"]
+    }
+  ],
+  "postmortem": "## Summary\n\nAt 14:02 UTC on 2026-11-18, checkout-api p99 latency spiked to 4.8s and 502s on `/checkout/*` climbed past 6.4% [m17][m19]. The trigger was config deploy `cfg-2026.11.18.1` (PR #4821), which set `pool_size` to 5 instead of 50 because a zero was dropped during review [m34][m9]. Under normal peak load the five-connection pool exhausted, requests queued, and the edge returned 502s for 47 minutes [m26][m121]. SEV-1 was declared at 14:10 [m37]; the revert merged at 14:15 [m50]; by 14:46 the service held baseline for fifteen minutes [m113].\n\n## Impact\n\n- 4,120 unique sessions saw a checkout error; 1,900+ checkout attempts failed and ~640 customers abandoned entirely [m135].\n- Estimated $40–60k GMV was delayed [m47][m142].\n- 3 customers were charged but received a 502; all were auto-refunded within 1h [m144][m145].\n- No data loss; payments recorded 0 duplicate charges and 0 failed refunds [m142][m143].\n- Affected services: checkout-api, edge-gateway, payments-svc, and web-checkout [m25][m27].\n\n## Timeline\n\n- **14:02** — Datadog fires `checkout-p99-latency` (4.8s) and `edge-502-rate` (6.4%) [m17][m19]\n- **14:04** — P1 page triggered; Priya acks and opens the incident channel [m23][m24]\n- **14:06** — Pool starvation confirmed: wait time 9.8s, active conns pinned at 5/5 [m26][m29]\n- **14:08** — Root-cause hypothesis: PR #4821 diff shows `pool_size: 5`, commit message says 50 [m33][m34]\n- **14:10** — SEV-1 declared; status page draft and exec update scheduled [m37]\n- **14:12** — Wait queue peaks at 460; database itself healthy at 23% CPU [m42][m43][m44]\n- **14:14** — Impact quantified: ~1,900 failed attempts, $40–60k GMV at risk [m47]\n- **14:15** — Revert PR #4824 approved and merged [m48][m49][m50]\n- **14:17** — Client retries disabled; queue drops 460 → 290 [m52][m54][m55]\n- **14:18** — Rollback deploy complete; connections recovering [m57][m58]\n- **14:21** — Straggler pods recycled; pool restored to 40/40 [m61][m62][m63]\n- **14:29** — Error alerts resolve as 502 rate falls below threshold [m75][m80][m81]\n- **14:46** — Fifteen-minute baseline window confirmed [m113]\n- **14:51** — Incident resolved after 47 minutes [m121][m122]\n\n## Root Cause\n\nPR #4821 set checkout-api's `pool_size` to 5 instead of 50 — a zero was dropped during review — which exhausted the app-side connection pool under normal peak load, queued requests behind five connections, and produced upstream 502s [m34][m31][m26][m148]. **Confidence: High** — confirmed by the PR diff, runtime logs, and recovery immediately after rollback [m149].\n\nContributing factors:\n\n- **Config review missed the dropped zero** — a 2-line diff approved overnight; the reviewer only checked the idle-timeout block [m7][m72][m130]. Confidence: High.\n- **No staging load test at realistic QPS** — staging's pool is 10× smaller, so the config would never have failed there [m84]. Confidence: Medium.\n- **No leading-indicator alert on pool wait** — the first signal was user-facing 502s; `db-connection-wait` fired after the 502 alert [m107][m108][m111]. Confidence: High.\n- **Client retries amplified load** — `maxRetries: 3` with 500ms backoff against a dead pool multiplied pressure [m139][m151]. Confidence: High.\n\nUnknowns:\n\n- Why the PR description said 50 while the diff said 5 — the description was typed from memory; no mechanism forces description-diff consistency [m152][m153][m154].\n- Whether other config PRs share this pattern — a 90-day diff audit is pending [m155][m156].\n\n## What Went Well\n\n- Detection was fast: first alert to page in two minutes [m17][m23][m140].\n- Root cause identified eight minutes after the page via direct config correlation [m33][m34][m161].\n- Mitigation decision at six minutes; revert merged at eleven minutes [m140].\n- Blameless culture held — the team focused on the system, not the person [m73].\n- Support had macros ready in three minutes and kept customers informed [m39][m141].\n\n## What Went Wrong\n\n- A 2-line config diff passed CI, staging, and review without anyone checking semantics [m129][m130].\n- No leading-indicator alert existed for pool wait — users found the failure first [m107][m111].\n- Client retries amplified load against an already-dead pool [m52][m139].\n- Config deploys rolled 24/24 pods at once with no canary gate [m87].\n- The PR description and diff disagreed, and nothing forced them to match [m153][m154].\n\n## Action Items\n\n| Action | Owner | Priority | Due |\n| --- | --- | --- | --- |\n| Add schema validation bounds for pool_size config [m83][m116] | Marcus Lee | P0 | 2026-11-25 |\n| Page on pool wait > 2s as a leading indicator [m85][m107][m108] | Priya Shah | P1 | 2026-12-02 |\n| Load-test staging at peak QPS before prod config changes [m84] | Jordan Kim | P1 | 2026-12-02 |\n| Make retry-off permanent with exponential backoff + jitter [m88][m126] | Tom Okafor | P1 | 2026-12-02 |\n| Add a canary gate for config deploys [m87] | Elena Rodriguez | P2 | 2026-11-30 |\n| Add semantic lint flagging >2× numeric config changes [m131][m132] | Sam Chen | P2 | 2026-11-30 |\n| Audit 90 days of config merges for dropped-zero diffs [m155][m156] | Jordan Kim | P1 | 2026-12-02 |\n"
+}
